@@ -31,6 +31,11 @@ export class GitHubModels {
     if (!repo.private || repo.full_name.toLowerCase() !== 'mailito76/cockpitcad-models')
       throw new Error('Unexpected model repository.');
   }
+  async folders(): Promise<string[]> {
+    const tree = await this.request('/git/trees/main?recursive=1');
+    if (tree.truncated) throw new Error('Repository listing is incomplete.');
+    return tree.tree.filter((e: any) => e.type === 'tree').map((e: any) => e.path).sort();
+  }
   async list(): Promise<string[]> {
     const tree = await this.request('/git/trees/main?recursive=1');
     if (tree.truncated) throw new Error('Repository listing is incomplete.');
