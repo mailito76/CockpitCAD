@@ -1,0 +1,16 @@
+{
+  "name": "CockpitCAD Preview",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "forwardPorts": [
+    4000
+  ],
+  "portsAttributes": {
+    "4000": {
+      "label": "CockpitCAD Preview",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    }
+  },
+  "postCreateCommand": "npm ci && npm run build:libs",
+  "postStartCommand": "bash .devcontainer/start-preview.sh"
+}
