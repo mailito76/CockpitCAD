@@ -41,8 +41,13 @@ export class GitHubModels {
     if (tree.truncated) throw new Error('Repository listing is incomplete.');
     return tree.tree.filter((e: any) => e.type === 'blob' && e.path.endsWith('.scad')).map((e: any) => e.path).sort();
   }
-  async open(path: string): Promise<Model> {
-    const file = await this.request(this.filePath(path) + '?ref=main');
+  async history(path: string): Promise<{sha:string; message:string; date:string}[]> {
+    this.filePath(path);
+    const commits = await this.request('/commits?sha=main&per_page=50&path=' + encodeURIComponent(path));
+    return commits.map((c: any) => ({sha:c.sha, message:c.commit.message, date:c.commit.author.date}));
+  }
+  async open(path: string, ref = 'main'): Promise<Model> {
+    const file = await this.request(this.filePath(path) + '?ref=' + encodeURIComponent(ref));
     if (file.type !== 'file' || file.encoding !== 'base64') throw new Error('Unsupported model file.');
     const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, '')), c => c.charCodeAt(0));
     return { path, content: new TextDecoder('utf-8', { fatal: true }).decode(bytes), sha: file.sha };
