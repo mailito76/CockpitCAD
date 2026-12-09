@@ -65,7 +65,7 @@ async function warmServiceWorkerCaches() {
     ...[...usedArchives].map(n => `./libraries/${n}.zip`),
   ]);
   for (const entry of performance.getEntriesByType('resource')) {
-    if (/^https?:/.test(entry.name)) urls.add(entry.name);
+    if (/^https?:/.test(entry.name) && new URL(entry.name).origin !== 'https://api.github.com') urls.add(entry.name);
   }
   await Promise.all([...urls].map(url => {
     const sameOrigin = new URL(url, location.href).origin === location.origin;
