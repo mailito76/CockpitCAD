@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import {State, StatePersister} from '../state/app-state'
 import { Model } from '../state/model';
 import FullLayout from './FullLayout';
+import GitHubPanel from './GitHubPanel';
 import EmbedView from './EmbedView';
 import { ModelContext, FSContext } from './contexts';
 import { fullAppUrl, isFramed } from '../state/embed';
@@ -86,7 +87,7 @@ export function App({initialState, statePersister, fs}: {initialState: State, st
               exit={isFramed()
                 ? { label: 'Open full app in a new tab', icon: EmbedIcons.externalLink, href: () => fullAppUrl(window.location.href) }
                 : { label: 'Exit embed mode (full app)', icon: EmbedIcons.layout, onClick: () => model.mutate(s => { s.view.embed = false; s.view.customizerOverlay = false; }) }} />
-          : <FullLayout />}
+          : <><GitHubPanel /><FullLayout /></>}
       </FSContext.Provider>
     </ModelContext.Provider>
   );
