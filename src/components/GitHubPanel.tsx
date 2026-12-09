@@ -18,6 +18,22 @@ export default function GitHubPanel() {
   const [files, setFiles] = useState<string[]>([]);
   const [selected, setSelected] = useState('');
   const [path, setPath] = useState('');
+  const [folders, setFolders] = useState<string[]>([]);
+  const [folder, setFolder] = useState('');
+  const [expanded, setExpanded] = useState<string[]>(['']);
+  const parent = (p: string) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+  const basename = (p: string) => p.split('/').pop() || '';
+  const targetPath = () => (folder ? folder + '/' : '') + path.trim().replace(/(?:\.scad)?$/, '.scad');
+  function chooseFolder(p: string) { setFolder(p); setSelected(''); }
+  function tree(p: string): React.ReactNode {
+    return <div style={{paddingLeft:p ? 14 : 0}}>
+      {folders.filter(f => parent(f) === p).map(f => <div key={f}>
+        <button type="button" disabled={busy} onClick={() => {chooseFolder(f); setExpanded(old => old.includes(f) ? old.filter(x => x !== f) : [...old,f]);}} style={{display:'block', padding:'7px', border:0, background:folder===f?'#e5e7eb':'transparent', textAlign:'left', width:'100%'}}>{expanded.includes(f)?'▾':'▸'} 📁 {basename(f)}</button>
+        {expanded.includes(f) && tree(f)}
+      </div>)}
+      {files.filter(f => parent(f) === p).map(f => <button key={f} type="button" disabled={busy} onClick={() => {setSelected(f); setFolder(p);}} style={{display:'block', padding:'7px', border:0, background:selected===f?'#dbeafe':'transparent', textAlign:'left', width:'100%'}}>📄 {basename(f)}</button>)}
+    </div>;
+  }
   const [message, setMessage] = useState('');
   const [remote, setRemote] = useState<RemoteModel | null>(null);
   const [editorPath, setEditorPath] = useState('');
@@ -31,12 +47,12 @@ export default function GitHubPanel() {
     finally { lock.current = false; setBusy(false); }
   }
   function api() { if (!client.current) throw new Error('Connect first.'); return client.current; }
-  async function refresh() { setFiles(await api().list()); }
+  async function refresh() { const [f,d] = await Promise.all([api().list(),api().folders()]); setFiles(f); setFolders(d); }
   function connect() { void run(async () => {
     const token = password.current?.value ?? '';
     if (password.current) password.current.value = '';
     const next = new GitHubModels(token);
-    try { await next.connect(); const list = await next.list(); client.current = next; setConnected(true); setFiles(list); setStatus('Connected to private model repository.'); }
+    try { await next.connect(); const [list, dirs] = await Promise.all([next.list(), next.folders()]); setFolders(dirs); client.current = next; setConnected(true); setFiles(list); setStatus('Connected to private model repository.'); }
     catch (e) { next.disconnect(); throw e; }
   }); }
   function disconnect() {
@@ -69,14 +85,15 @@ export default function GitHubPanel() {
       s.output = undefined; s.export = undefined; s.preview = undefined; s.error = undefined; s.lastCheckerRun = undefined; s.parameterSet = undefined;
     });
     void current.processSource();
-    setRemote(file); setEditorPath(localPath); setBaseline(file.content); setPath(file.path); setMessage(''); setStatus('Opened ' + file.path); setVisible(false);
+    setRemote(file); setEditorPath(localPath); setBaseline(file.content); setPath(basename(file.path)); setFolder(parent(file.path)); setMessage(''); setStatus('Opened ' + file.path); setVisible(false);
   }); }
   function save(asNew: boolean) { void run(async () => {
     const current = latest.current;
     if (!current || !current.state.params.activePath.endsWith('.scad')) throw new Error('Select a SCAD source file.');
     if (!asNew && (!remote || current.state.params.activePath !== editorPath)) throw new Error('Open a repository model first or use Save As.');
     const localPath = current.state.params.activePath, source = current.source;
-    const target = asNew ? path.trim() : remote!.path;
+    const target = asNew ? targetPath() : remote!.path;
+    if (asNew && /[\\/]/.test(path)) throw new Error('Enter a filename only; select its folder above.');
     if (!asNew && source === baseline) { setStatus('No source changes to save.'); return; }
     const file = await api().save(target, source, message, asNew ? undefined : remote!.sha);
     const after = latest.current;
@@ -88,7 +105,7 @@ export default function GitHubPanel() {
       });
       setEditorPath(privatePath);
     } else { setEditorPath(localPath); }
-    setRemote(file); setBaseline(source); setPath(file.path); setMessage(''); setStatus('Saved ' + file.path);
+    setRemote(file); setBaseline(source); setPath(basename(file.path)); setFolder(parent(file.path)); setMessage(''); setStatus('Saved ' + file.path);
     try { await refresh(); } catch { setStatus('Saved successfully; model list refresh failed.'); }
   }); }
   if (!model) return null;
@@ -104,17 +121,22 @@ export default function GitHubPanel() {
         <input id="github-token" ref={password} type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} className="p-inputtext" />
         <Button label="Connect" disabled={busy} onClick={connect} />
       </> : <>
-        <label htmlFor="github-file">Repository model</label>
-        <select id="github-file" value={selected} onChange={e => setSelected(e.target.value)} disabled={busy} className="p-inputtext">
-          <option value="">Choose a model</option>{files.map(f => <option key={f} value={f}>{f}</option>)}
-        </select>
+        <label>Repository models</label>
+        <div style={{border:'1px solid #ccc', borderRadius:6, maxHeight:'28vh', overflow:'auto', padding:6}}>
+          <button type="button" disabled={busy} onClick={() => chooseFolder('')} style={{padding:7, border:0, background:folder===''?'#e5e7eb':'transparent'}}>📁 Repository root</button>
+          {tree('')}
+        </div>
         <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
           <Button label="New Model" icon="pi pi-plus" disabled={busy} onClick={newModel}/>
           <Button label="Open" disabled={busy || !selected} onClick={open}/>
           <Button label="Refresh list" disabled={busy} onClick={() => void run(refresh)}/>
         </div>
-        <label htmlFor="github-path">Save As path (.scad)</label>
-        <input id="github-path" value={path} onChange={e => setPath(e.target.value)} disabled={busy} className="p-inputtext" placeholder="Pedestal/ATC/Faceplate.scad"/>
+        <label htmlFor="github-folder">Destination folder</label>
+        <select id="github-folder" value={folder} onChange={e => setFolder(e.target.value)} disabled={busy} className="p-inputtext">
+          <option value="">Repository root</option>{folders.map(f => <option key={f} value={f}>{f}</option>)}
+        </select>
+        <label htmlFor="github-path">Model filename (.scad)</label>
+        <input id="github-path" value={path} onChange={e => setPath(e.target.value)} disabled={busy} className="p-inputtext" placeholder="Faceplate.scad"/>
         <label htmlFor="github-message">Revision description</label>
         <input id="github-message" value={message} onChange={e => setMessage(e.target.value)} disabled={busy} className="p-inputtext"/>
         <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
