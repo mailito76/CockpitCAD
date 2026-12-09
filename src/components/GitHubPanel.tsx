@@ -43,6 +43,17 @@ export default function GitHubPanel() {
     client.current?.disconnect(); client.current = null;
     setConnected(false); setFiles([]); setSelected(''); setRemote(null); setStatus('Disconnected. Editor content retained.');
   }
+  function newModel() {
+    const current = latest.current;
+    if (!current || !window.confirm('Create a blank model? Save any unsaved work first.')) return;
+    const localPath = '/github-models/Untitled-' + Date.now() + '.scad';
+    current.mutate(s => {
+      s.params.sources = [...s.params.sources, {path: localPath, content: '// New CockpitCAD model\n'.replace(/\\n/g, '\n')}];
+      s.params.activePath = localPath; s.params.vars = {};
+      s.output = undefined; s.export = undefined; s.preview = undefined; s.error = undefined; s.lastCheckerRun = undefined; s.parameterSet = undefined; s.is2D = undefined;
+    });
+    setRemote(null); setEditorPath(localPath); setBaseline(''); setPath(''); setMessage(''); setStatus('New model. Use Save As to name it.'); setVisible(false);
+  }
   function open() { void run(async () => {
     const before = latest.current;
     if (!before || !selected) return;
@@ -98,6 +109,7 @@ export default function GitHubPanel() {
           <option value="">Choose a model</option>{files.map(f => <option key={f} value={f}>{f}</option>)}
         </select>
         <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+          <Button label="New Model" icon="pi pi-plus" disabled={busy} onClick={newModel}/>
           <Button label="Open" disabled={busy || !selected} onClick={open}/>
           <Button label="Refresh list" disabled={busy} onClick={() => void run(refresh)}/>
         </div>
