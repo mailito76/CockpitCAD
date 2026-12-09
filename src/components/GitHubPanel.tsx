@@ -17,6 +17,37 @@ export default function GitHubPanel() {
   const [status, setStatus] = useState('');
   const [files, setFiles] = useState<string[]>([]);
   const [selected, setSelected] = useState('');
+  const [historyPath, setHistoryPath] = useState('');
+  const [revisions, setRevisions] = useState<{sha:string; message:string; date:string}[]>([]);
+  const [revision, setRevision] = useState('');
+  const [historical, setHistorical] = useState<RemoteModel | null>(null);
+  const [head, setHead] = useState<RemoteModel | null>(null);
+  function showHistory() { void run(async () => {
+    const p = selected || remote?.path;
+    if (!p) return;
+    const [items, current] = await Promise.all([api().history(p), api().open(p)]);
+    setHistoryPath(p); setRevisions(items); setHead(current); setRevision(''); setHistorical(null);
+  }); }
+  function readRevision(sha: string) { void run(async () => {
+    setRevision(sha); setHistorical(null);
+    if (sha) setHistorical(await api().open(historyPath, sha));
+  }); }
+  function loadHistorical() {
+    const current = latest.current;
+    if (!current || !historical || !window.confirm('Load historical source as an unsaved draft? Save existing edits first.')) return;
+    const p = '/github-models/History-' + Date.now() + '.scad';
+    current.mutate(s => {
+      s.params.sources = [...s.params.sources, {path:p, content:historical.content}];
+      s.params.activePath=p; s.params.vars={}; s.output=undefined; s.export=undefined; s.preview=undefined; s.error=undefined; s.lastCheckerRun=undefined; s.parameterSet=undefined;
+    });
+    setRemote(null); setEditorPath(p); setBaseline(''); setPath(''); setMessage(''); setVisible(false);
+    void current.processSource();
+  }
+  function restoreRevision() { void run(async () => {
+    if (!historical || !head || !revision || !window.confirm('Restore this revision in GitHub as a new commit? The editor will remain unchanged.')) return;
+    const file = await api().save(historyPath, historical.content, 'Restore revision ' + revision.slice(0,7), head.sha);
+    setHead(file); setRevisions(await api().history(historyPath)); setStatus('Restored as a new commit. Reopen the model to edit the restored version.');
+  }); }
   const [path, setPath] = useState('');
   const [folders, setFolders] = useState<string[]>([]);
   const [folder, setFolder] = useState('');
@@ -57,7 +88,7 @@ export default function GitHubPanel() {
   }); }
   function disconnect() {
     client.current?.disconnect(); client.current = null;
-    setConnected(false); setFiles([]); setSelected(''); setRemote(null); setStatus('Disconnected. Editor content retained.');
+    setConnected(false); setHistoryPath(''); setRevisions([]); setHistorical(null); setHead(null); setFiles([]); setSelected(''); setRemote(null); setStatus('Disconnected. Editor content retained.');
   }
   function newModel() {
     const current = latest.current;
@@ -129,8 +160,24 @@ export default function GitHubPanel() {
         <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
           <Button label="New Model" icon="pi pi-plus" disabled={busy} onClick={newModel}/>
           <Button label="Open" disabled={busy || !selected} onClick={open}/>
+          <Button label="History" disabled={busy || (!selected && !remote)} onClick={showHistory}/>
           <Button label="Refresh list" disabled={busy} onClick={() => void run(refresh)}/>
         </div>
+        {historyPath && <div style={{border:'1px solid #ccc',padding:10,borderRadius:6,display:'flex',flexDirection:'column',gap:8}}>
+          <strong>Revision history — {historyPath}</strong>
+          <small>Latest 50 commits</small>
+          <select aria-label="Revision" className="p-inputtext" disabled={busy} value={revision} onChange={e=>readRevision(e.target.value)}>
+            <option value="">Select revision</option>{revisions.map(r=><option key={r.sha} value={r.sha}>{new Date(r.date).toLocaleString()} — {r.message} ({r.sha.slice(0,7)})</option>)}
+          </select>
+          {historical && head && <>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+              {[['Historical source',historical.content],['Current source',head.content]].map(([label,code])=><div key={label} style={{flex:'1 1 180px',minWidth:0}}><small>{label}</small><pre style={{maxHeight:160,overflow:'auto',fontSize:11,whiteSpace:'pre-wrap'}}>{code}</pre></div>)}
+            </div>
+            <Button label="Open as draft" disabled={busy} onClick={loadHistorical}/>
+            <Button label="Restore as new revision" disabled={busy || historical.content===head.content} onClick={restoreRevision}/>
+          </>}
+          <Button label="Close history" disabled={busy} onClick={()=>{setHistoryPath('');setHistorical(null);setHead(null);}}/>
+        </div>}
         <label htmlFor="github-folder">Destination folder</label>
         <select id="github-folder" value={folder} onChange={e => setFolder(e.target.value)} disabled={busy} className="p-inputtext">
           <option value="">Repository root</option>{folders.map(f => <option key={f} value={f}>{f}</option>)}
