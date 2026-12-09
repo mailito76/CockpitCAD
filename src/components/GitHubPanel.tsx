@@ -68,7 +68,16 @@ export default function GitHubPanel() {
     const target = asNew ? path.trim() : remote!.path;
     if (!asNew && source === baseline) { setStatus('No source changes to save.'); return; }
     const file = await api().save(target, source, message, asNew ? undefined : remote!.sha);
-    setRemote(file); setEditorPath(localPath); setBaseline(source); setPath(file.path); setMessage(''); setStatus('Saved ' + file.path);
+    const after = latest.current;
+    const privatePath = '/github-models/' + file.path;
+    if (after && after.state.params.activePath === localPath && after.source === source && localPath !== privatePath) {
+      after.mutate(s => {
+        s.params.sources = [...s.params.sources.filter(src => src.path !== localPath && src.path !== privatePath), {path: privatePath, content: source}];
+        s.params.activePath = privatePath;
+      });
+      setEditorPath(privatePath);
+    } else { setEditorPath(localPath); }
+    setRemote(file); setBaseline(source); setPath(file.path); setMessage(''); setStatus('Saved ' + file.path);
     try { await refresh(); } catch { setStatus('Saved successfully; model list refresh failed.'); }
   }); }
   if (!model) return null;
@@ -101,7 +110,7 @@ export default function GitHubPanel() {
           <Button label="Save As" disabled={busy || !path.trim() || !message.trim()} onClick={() => save(true)}/>
           <Button label="Disconnect" disabled={busy} onClick={disconnect}/>
         </div>
-        <small>Only the active SCAD source is saved. Customizer overrides and dependent files are not included. Do not share URLs containing private model code.</small>
+        <small>Only the active SCAD source is saved. Customizer overrides and dependent files are not included. Repository models are excluded from share URLs. Save before closing or reloading.</small>
       </>}
       <div role="status" aria-live="polite">{busy ? 'Working…' : status}</div>
       </div>
