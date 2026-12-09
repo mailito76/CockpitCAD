@@ -110,13 +110,13 @@ const config = [
             },
             {
               // Cross-origin (Monaco from a CDN).
-              urlPattern: ({ url }) => url.origin !== self.location.origin,
+              urlPattern: ({ url }) => url.origin !== self.location.origin && url.origin !== 'https://api.github.com',
               handler: 'StaleWhileRevalidate',
               options: { cacheName: 'cdn', expiration: { maxEntries: 100, purgeOnQuotaError: true } },
             },
             {
               // The app itself (unhashed file names): always the latest when online.
-              urlPattern: ({ request }) => request.method === 'GET',
+              urlPattern: ({ request, url }) => request.method === 'GET' && url.origin === self.location.origin,
               handler: 'NetworkFirst',
               options: { cacheName: 'shell', networkTimeoutSeconds: 5 },
             },
