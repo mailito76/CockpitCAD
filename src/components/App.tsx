@@ -19,7 +19,7 @@ import { buildFilename, type ExportFormat } from '../state/export-logic';
 export function App({initialState, statePersister, fs}: {initialState: State, statePersister: StatePersister, fs: FS}) {
   const [state, setState] = useState(initialState);
   
-  const model = new Model(fs, state, setState, statePersister);
+  const [model] = useState(() => new Model(fs, initialState, setState, statePersister));
   useEffect(() => model.init());
 
   // Only needed by the file picker, completions, offline use...: once the first render
