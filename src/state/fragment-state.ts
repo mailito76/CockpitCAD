@@ -9,8 +9,15 @@ import { createInitialState, defaultModelColor, defaultSourcePath } from "./init
 export function buildUrlForStateParams(state: State) {//partialState: {params: State['params'], view: State['view']}) {
   return `${location.protocol}//${location.host}${location.pathname}#${encodeStateParamsAsFragment(state)}`;
 }
+let writeGeneration = 0;
 export async function writeStateInFragment(state: State) {
-  history.replaceState(state, '', '#' + await encodeStateParamsAsFragment(state));
+  const generation = ++writeGeneration;
+  if (state.params.sources.some(s => s.path.startsWith('/github-models/'))) {
+    history.replaceState(null, '', location.pathname + location.search);
+    return;
+  }
+  const fragment = await encodeStateParamsAsFragment(state);
+  if (generation === writeGeneration) history.replaceState(state, '', '#' + fragment);
 }
 async function compressString(input: string): Promise<string> {
   return btoa(String.fromCharCode(...new Uint8Array(await new Response(new ReadableStream({
@@ -39,6 +46,7 @@ async function decompressString(compressedInput: string): Promise<string> {
 // }
 
 export function encodeStateParamsAsFragment(state: State) {
+  if (state.params.sources.some(s => s.path.startsWith('/github-models/'))) return Promise.resolve('blank');
   const json = JSON.stringify({
     params: state.params,
     // embed / customizerOverlay are runtime-only: the URL's ?embed= decides, not a stale link
